@@ -10,27 +10,50 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 
 from .const import DOMAIN
 from .manager import PeriodicTodoManager, validate_task_id, validation_error
+from .notifications import (
+    normalize_max_reminders,
+    normalize_minutes,
+    normalize_quiet_hours,
+    normalize_reminder_interval_minutes,
+    normalize_scopes_list,
+)
 from .schedule import normalize_schedule
 
 DATETIME_ARG = vol.Any(datetime, str)
+
+_CREATE_OPTIONAL = {
+    vol.Optional("task_id"): validate_task_id,
+    vol.Optional("first_due"): DATETIME_ARG,
+    vol.Optional("enabled", default=True): bool,
+    vol.Optional("scopes"): normalize_scopes_list,
+    vol.Optional("reminder_interval_minutes"): normalize_reminder_interval_minutes,
+    vol.Optional("max_reminders"): normalize_max_reminders,
+    vol.Optional("quiet_hours"): normalize_quiet_hours,
+}
+
+_UPDATE_OPTIONAL = {
+    vol.Optional("name"): str,
+    vol.Optional("schedule"): normalize_schedule,
+    vol.Optional("enabled"): bool,
+    vol.Optional("due_at"): DATETIME_ARG,
+    vol.Optional("scopes"): normalize_scopes_list,
+    vol.Optional("reminder_interval_minutes"): normalize_reminder_interval_minutes,
+    vol.Optional("max_reminders"): normalize_max_reminders,
+    vol.Optional("quiet_hours"): normalize_quiet_hours,
+}
 
 CREATE_SCHEMA = vol.Schema(
     {
         vol.Required("name"): str,
         vol.Required("schedule"): normalize_schedule,
-        vol.Optional("task_id"): validate_task_id,
-        vol.Optional("first_due"): DATETIME_ARG,
-        vol.Optional("enabled", default=True): bool,
+        **_CREATE_OPTIONAL,
     }
 )
 
 UPDATE_SCHEMA = vol.Schema(
     {
         vol.Required("task_id"): validate_task_id,
-        vol.Optional("name"): str,
-        vol.Optional("schedule"): normalize_schedule,
-        vol.Optional("enabled"): bool,
-        vol.Optional("due_at"): DATETIME_ARG,
+        **_UPDATE_OPTIONAL,
     }
 )
 
@@ -40,6 +63,14 @@ COMPLETE_SCHEMA = vol.Schema(
     {
         vol.Required("task_id"): validate_task_id,
         vol.Optional("completed_at"): DATETIME_ARG,
+    }
+)
+
+SNOOZE_SCHEMA = vol.Schema(
+    {
+        vol.Required("task_id"): validate_task_id,
+        vol.Optional("until"): DATETIME_ARG,
+        vol.Optional("minutes"): normalize_minutes,
     }
 )
 
@@ -67,12 +98,25 @@ def async_setup_services(hass: HomeAssistant) -> None:
             task_id=call.data.get("task_id"),
             first_due=call.data.get("first_due"),
             enabled=call.data["enabled"],
+            scopes=call.data.get("scopes"),
+            reminder_interval_minutes=call.data.get("reminder_interval_minutes"),
+            max_reminders=call.data.get("max_reminders"),
+            quiet_hours=call.data.get("quiet_hours"),
         )
 
     async def _async_update(call: ServiceCall) -> None:
         manager = _get_manager(hass)
         kwargs = {}
-        for key in ("name", "schedule", "enabled", "due_at"):
+        for key in (
+            "name",
+            "schedule",
+            "enabled",
+            "due_at",
+            "scopes",
+            "reminder_interval_minutes",
+            "max_reminders",
+            "quiet_hours",
+        ):
             if key in call.data:
                 kwargs[key] = call.data[key]
         await manager.async_update_task(call.data["task_id"], **kwargs)
@@ -87,6 +131,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
             call.data["task_id"], completed_at=call.data.get("completed_at")
         )
 
+    async def _async_snooze(call: ServiceCall) -> None:
+        manager = _get_manager(hass)
+        await manager.async_snooze_task(
+            call.data["task_id"],
+            until=call.data.get("until"),
+            minutes=call.data.get("minutes"),
+        )
+
     hass.services.async_register(
         DOMAIN, "create", _async_create, schema=CREATE_SCHEMA
     )
@@ -98,4 +150,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, "complete", _async_complete, schema=COMPLETE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, "snooze", _async_snooze, schema=SNOOZE_SCHEMA
     )

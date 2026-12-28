@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import probatio as vol
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
@@ -19,6 +20,16 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, HISTORY_LIMIT, SIGNAL_TASKS_CHANGED, STORAGE_KEY, STORAGE_VERSION
 from .models import Task
+from .notifications import (
+    ReminderEngine,
+    normalize_max_reminders,
+    normalize_minutes,
+    normalize_options,
+    normalize_quiet_hours,
+    normalize_reminder_interval_minutes,
+    normalize_scopes_list,
+    notification_id,
+)
 from .schedule import normalize_schedule, next_due
 
 TASK_ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_]*$")
@@ -62,6 +73,8 @@ class PeriodicTodoManager:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
+        self.options: dict[str, Any] = normalize_options(entry.options)
+        self.reminder_engine: ReminderEngine | None = None
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, STORAGE_KEY
         )
@@ -99,6 +112,23 @@ class PeriodicTodoManager:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=self.tz)
         return parsed.astimezone(timezone.utc)
+
+    def _parse_setting(self, validator, value: Any) -> Any:
+        try:
+            return validator(value)
+        except vol.Invalid as err:
+            raise validation_error("invalid_setting", reason=str(err)) from err
+
+    def _resolve_scopes(self, scopes: Any, *, use_default: bool) -> list[str]:
+        if scopes is None:
+            if not use_default:
+                raise validation_error("invalid_setting", reason="scopes must be a list")
+            return list(self.options["default_scopes"])
+        scope_ids = self._parse_setting(normalize_scopes_list, scopes)
+        for scope_id in scope_ids:
+            if scope_id not in self.options["scopes"]:
+                raise validation_error("scope_not_found", scope_id=scope_id)
+        return scope_ids
 
     async def async_load(self) -> None:
         """Load tasks from storage."""
@@ -145,12 +175,30 @@ class PeriodicTodoManager:
         task_id: str | None = None,
         first_due: datetime | str | None = None,
         enabled: bool = True,
+        scopes: Any = None,
+        reminder_interval_minutes: Any = None,
+        max_reminders: Any = None,
+        quiet_hours: Any = None,
     ) -> Task:
         """Create a task and persist it."""
         clean_name = name.strip()
         if not clean_name:
             raise validation_error("invalid_name")
         normalized_schedule = self._normalize_schedule_arg(schedule)
+        scope_ids = self._resolve_scopes(scopes, use_default=True)
+        interval = (
+            self.options["default_reminder_interval_minutes"]
+            if reminder_interval_minutes is None
+            else self._parse_setting(
+                normalize_reminder_interval_minutes, reminder_interval_minutes
+            )
+        )
+        max_count = (
+            self.options["default_max_reminders"]
+            if max_reminders is None
+            else self._parse_setting(normalize_max_reminders, max_reminders)
+        )
+        quiet = self._parse_setting(normalize_quiet_hours, quiet_hours)
 
         async with self._lock:
             if task_id is None:
@@ -176,6 +224,10 @@ class PeriodicTodoManager:
                 enabled=bool(enabled),
                 created_at=now,
                 due_at=due_at,
+                scopes=scope_ids,
+                reminder_interval_minutes=interval,
+                max_reminders=max_count,
+                quiet_hours=quiet,
             )
             self._tasks[new_id] = task
             await self._async_save()
@@ -191,9 +243,22 @@ class PeriodicTodoManager:
         schedule: Any = None,
         enabled: bool | None = None,
         due_at: datetime | str | object = _UNSET,
+        scopes: Any = _UNSET,
+        reminder_interval_minutes: Any = _UNSET,
+        max_reminders: Any = _UNSET,
+        quiet_hours: Any = _UNSET,
     ) -> Task:
         """Update task fields and persist them."""
-        if name is None and schedule is None and enabled is None and due_at is _UNSET:
+        if (
+            name is None
+            and schedule is None
+            and enabled is None
+            and due_at is _UNSET
+            and scopes is _UNSET
+            and reminder_interval_minutes is _UNSET
+            and max_reminders is _UNSET
+            and quiet_hours is _UNSET
+        ):
             raise validation_error("no_changes")
         if name is not None:
             clean_name = name.strip()
@@ -202,8 +267,26 @@ class PeriodicTodoManager:
         normalized_schedule = (
             self._normalize_schedule_arg(schedule) if schedule is not None else None
         )
-        override_due = (
-            self.parse_datetime(due_at) if due_at is not _UNSET else None
+        override_due = self.parse_datetime(due_at) if due_at is not _UNSET else None
+        scope_ids = (
+            self._resolve_scopes(scopes, use_default=False)
+            if scopes is not _UNSET
+            else None
+        )
+        interval = (
+            self._parse_setting(normalize_reminder_interval_minutes, reminder_interval_minutes)
+            if reminder_interval_minutes is not _UNSET
+            else None
+        )
+        max_count = (
+            self._parse_setting(normalize_max_reminders, max_reminders)
+            if max_reminders is not _UNSET
+            else None
+        )
+        quiet = (
+            self._parse_setting(normalize_quiet_hours, quiet_hours)
+            if quiet_hours is not _UNSET
+            else _UNSET
         )
 
         async with self._lock:
@@ -212,6 +295,14 @@ class PeriodicTodoManager:
                 task.name = name.strip()
             if enabled is not None:
                 task.enabled = bool(enabled)
+            if scope_ids is not None:
+                task.scopes = scope_ids
+            if interval is not None:
+                task.reminder_interval_minutes = interval
+            if max_count is not None:
+                task.max_reminders = max_count
+            if quiet is not _UNSET:
+                task.quiet_hours = quiet
             if normalized_schedule is not None:
                 task.schedule = normalized_schedule
                 if override_due is None:
@@ -221,6 +312,10 @@ class PeriodicTodoManager:
                 task.due_at = override_due
             await self._async_save()
 
+        if enabled is False:
+            persistent_notification.async_dismiss(
+                self.hass, notification_id(task_id)
+            )
         self._notify_changed()
         return task
 
@@ -230,6 +325,7 @@ class PeriodicTodoManager:
             self.get_task(task_id)
             del self._tasks[task_id]
             await self._async_save()
+        persistent_notification.async_dismiss(self.hass, notification_id(task_id))
         self._notify_changed()
 
     async def async_complete_task(
@@ -251,8 +347,62 @@ class PeriodicTodoManager:
             task.completions.append(completed)
             if len(task.completions) > HISTORY_LIMIT:
                 task.completions = task.completions[-HISTORY_LIMIT:]
+            task.snoozed_until = None
+            task.last_notified_at = None
+            task.notification_count = 0
             task.due_at = next_due(completed, task.schedule, self.tz)
             await self._async_save()
 
+        persistent_notification.async_dismiss(self.hass, notification_id(task_id))
         self._notify_changed()
         return task
+
+    async def async_snooze_task(
+        self,
+        task_id: str,
+        *,
+        until: datetime | str | None = None,
+        minutes: Any = None,
+    ) -> Task:
+        """Suppress reminders until a time and restart the reminder sequence."""
+        if (until is None) == (minutes is None):
+            raise validation_error("snooze_target_required")
+        now = dt_util.utcnow()
+        if minutes is not None:
+            duration = self._parse_setting(normalize_minutes, minutes)
+            snoozed_until = now + timedelta(minutes=duration)
+        else:
+            snoozed_until = self.parse_datetime(until)
+            if snoozed_until <= now:
+                raise validation_error("snooze_in_past")
+
+        async with self._lock:
+            task = self.get_task(task_id)
+            task.snoozed_until = snoozed_until
+            task.notification_count = 0
+            task.last_notified_at = None
+            await self._async_save()
+
+        persistent_notification.async_dismiss(self.hass, notification_id(task_id))
+        self._notify_changed()
+        return task
+
+    async def async_record_notifications(
+        self, task_ids: list[str], notified_at: datetime
+    ) -> None:
+        """Record that reminders were sent for the given tasks."""
+        changed = False
+        async with self._lock:
+            for task_id in task_ids:
+                task = self._tasks.get(task_id)
+                if task is None or not task.enabled or task.due_at > notified_at:
+                    continue
+                if task.snoozed_until is not None and task.snoozed_until > notified_at:
+                    continue
+                task.last_notified_at = notified_at
+                task.notification_count += 1
+                changed = True
+            if changed:
+                await self._async_save()
+        if changed:
+            self._notify_changed()

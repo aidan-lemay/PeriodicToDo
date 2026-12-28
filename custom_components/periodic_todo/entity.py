@@ -17,16 +17,42 @@ from .manager import PeriodicTodoManager
 from .models import Task
 
 
+def is_snoozed(task: Task, now: datetime | None = None) -> bool:
+    """Return whether a task has a snooze window covering the current time."""
+    now = now or dt_util.utcnow()
+    return task.snoozed_until is not None and task.snoozed_until > now
+
+
 def is_overdue(task: Task, now: datetime | None = None) -> bool:
-    """Return whether an enabled task is due or overdue."""
-    return task.enabled and task.due_at <= (now or dt_util.utcnow())
+    """Return whether an enabled, non-snoozed task is due or overdue."""
+    now = now or dt_util.utcnow()
+    return task.enabled and task.due_at <= now and not is_snoozed(task, now)
 
 
 def task_status(task: Task, now: datetime | None = None) -> str:
     """Return the task status used by sensor attributes."""
+    now = now or dt_util.utcnow()
     if not task.enabled:
         return "disabled"
-    return "due" if task.due_at <= (now or dt_util.utcnow()) else "ok"
+    if task.due_at > now:
+        return "ok"
+    if is_snoozed(task, now):
+        return "snoozed"
+    return "due"
+
+
+def overdue_boundary(task: Task, now: datetime) -> datetime | None:
+    """Return when a task next flips between overdue and not overdue."""
+    if not task.enabled:
+        return None
+    snoozed_until = task.snoozed_until
+    if task.due_at > now:
+        if snoozed_until is not None and snoozed_until > task.due_at:
+            return snoozed_until
+        return task.due_at
+    if snoozed_until is not None and snoozed_until > now:
+        return snoozed_until
+    return None
 
 
 class PeriodicTodoBaseEntity(Entity):
@@ -139,5 +165,7 @@ __all__ = [
     "PeriodicTodoGlobalEntity",
     "PeriodicTodoTaskEntity",
     "is_overdue",
+    "is_snoozed",
+    "overdue_boundary",
     "task_status",
 ]

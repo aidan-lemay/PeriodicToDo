@@ -37,18 +37,47 @@ Scheduling rules:
 5. Hour, day, and week intervals use fixed durations. One day is always 24 hours.
 6. Calendar rules use the Home Assistant local timezone and return the next occurrence strictly after the anchor.
 
+## Notifications
+
+Scopes define reusable notification target sets. Tasks reference scope IDs and send one reminder to each defined scope.
+
+1. Open **Settings > Devices & services > Periodic ToDo > Configure**.
+2. Select **Add or update a scope**.
+3. Enter the `scope_id`. Select notify entities, enter legacy notify services separated by commas, and enable persistent notifications as needed.
+4. Select **Reminder defaults** to set default scopes, reminder interval, maximum reminders, and quiet hours.
+5. Select **Remove a scope** to delete a scope. Tasks that reference it stop notifying through it.
+
+Scope behavior:
+
+| Scope field | Behavior |
+| --- | --- |
+| `notify_entities` | Calls `notify.send_message` with the listed notify entities as targets. Missing entities are skipped with a warning. |
+| `notify_services` | Calls legacy `notify.<service>` actions such as `notify.mobile_app_aidan`. The `notify.` prefix is optional in configuration. Missing services are skipped with a warning. |
+| `persistent` | Creates a persistent notification with ID `periodic_todo_<task_id>`. Later reminders overwrite it. |
+
+Reminder behavior:
+
+1. The first reminder is due at the task due time.
+2. Reminders repeat every `reminder_interval_minutes` while the task stays due. Sending stops after `max_reminders` sends; `0` means unlimited.
+3. Quiet hours defer reminders inside the local quiet window to the end of that window. A task with no `quiet_hours` uses the configured default. Set equal start and end times on a task to disable quiet hours for it.
+4. Completion resets the reminder count, clears the snooze, and dismisses the persistent notification.
+5. `periodic_todo.snooze` dismisses the persistent notification, resets the reminder count, and suppresses reminders until the snooze expiry. Reminders restart at the expiry.
+6. Tasks without a defined scope do not notify.
+7. Reminder timestamps and counters persist across restarts. A restart does not resend an already-sent reminder.
+
 ## Actions
 
 All actions run without an admin requirement and work from scripts, automations, and the REST API (`/api/services/periodic_todo/<action>`).
 
 | Action | Required fields | Optional fields | Result |
 | --- | --- | --- | --- |
-| `periodic_todo.create` | `name`, `schedule` | `task_id`, `first_due`, `enabled` | Creates a task. The task ID defaults to a slug of `name`. |
-| `periodic_todo.update` | `task_id` | `name`, `schedule`, `enabled`, `due_at` | Updates fields. A new `schedule` recalculates the due time from the last completion, or from creation when never completed. `due_at` overrides the due time for the current cycle. |
+| `periodic_todo.create` | `name`, `schedule` | `task_id`, `first_due`, `enabled`, `scopes`, `reminder_interval_minutes`, `max_reminders`, `quiet_hours` | Creates a task. The task ID defaults to a slug of `name`. Omitted notification settings use the configured defaults. |
+| `periodic_todo.update` | `task_id` | `name`, `schedule`, `enabled`, `due_at`, `scopes`, `reminder_interval_minutes`, `max_reminders`, `quiet_hours` | Updates fields. A new `schedule` recalculates the due time from the last completion, or from creation when never completed. `due_at` overrides the due time for the current cycle. `quiet_hours: null` clears a task override. An empty `scopes` list disables notifications. |
 | `periodic_todo.delete` | `task_id` | | Deletes the task and its entities. |
 | `periodic_todo.complete` | `task_id` | `completed_at` | Restarts the timer from the completion time. `completed_at` accepts a past ISO 8601 time. |
+| `periodic_todo.snooze` | `task_id` | `until`, `minutes` | Provide exactly one of `until` (future ISO 8601) or `minutes`. Suppresses reminders and re-arms the sequence at the expiry. |
 
-`task_id` uses lowercase letters, digits, and underscores. Datetime fields accept ISO 8601 strings; naive values use the Home Assistant local timezone.
+`task_id` and scope IDs use lowercase letters, digits, and underscores. Datetime fields accept ISO 8601 strings; naive values use the Home Assistant local timezone. A task can only reference scopes that exist in the options; add the scope first. Status values are `ok`, `due`, `snoozed`, and `disabled`.
 
 ```yaml
 action: periodic_todo.create
@@ -72,12 +101,12 @@ Each task creates a due sensor and an overdue binary sensor. Two global sensors 
 
 | Entity | Type | Meaning |
 | --- | --- | --- |
-| `sensor.periodic_todo_<task_id>` | Timestamp sensor | Due time. Attributes: `task_id`, `schedule`, `enabled`, `status`, `overdue`, `last_completed_at`, `completion_count`, `created_at`. |
-| `binary_sensor.periodic_todo_<task_id>_overdue` | Problem binary sensor | On when the task is enabled and its due time has passed. |
-| `sensor.periodic_todo_overdue_count` | Sensor | Number of enabled tasks that are due or overdue. |
-| `sensor.periodic_todo_next_due` | Timestamp sensor | Earliest due time among enabled tasks. Attributes: `task_id`, `task_name`, `overdue`. |
+| `sensor.periodic_todo_<task_id>` | Timestamp sensor | Due time. Attributes: `task_id`, `schedule`, `enabled`, `status`, `overdue`, `last_completed_at`, `completion_count`, `created_at`, `scopes`, `reminder_interval_minutes`, `max_reminders`, `quiet_hours`, `snoozed_until`, `last_notified_at`, `notification_count`, `next_notification_at`. |
+| `binary_sensor.periodic_todo_<task_id>_overdue` | Problem binary sensor | On when the task is enabled, due, and not snoozed. Attributes: `task_id`, `enabled`, `due_at`, `snoozed_until`, `last_completed_at`. |
+| `sensor.periodic_todo_overdue_count` | Sensor | Number of enabled tasks that are due and not snoozed. |
+| `sensor.periodic_todo_next_due` | Timestamp sensor | Earliest due time among enabled tasks, including snoozed tasks. Attributes: `task_id`, `task_name`, `overdue`. |
 
-The `status` attribute is `ok` before the due time, `due` from the due time onward, and `disabled` when the task is disabled.
+The `status` attribute is `ok` before the due time, `snoozed` while a due task is inside its snooze window, `due` when a task is due and not snoozed, and `disabled` when the task is disabled. `overdue` is true only in the `due` status. `next_notification_at` is `null` when reminders are disabled or exhausted, for example on a task with no defined scope or after reaching `max_reminders`.
 
 ## Development
 

@@ -10,6 +10,67 @@
       "single_instance_allowed": "Periodic ToDo is already set up."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Periodic ToDo options",
+        "description": "Choose what to edit. Each change saves and reloads the integration.",
+        "menu_options": {
+          "defaults": "Reminder defaults",
+          "scope": "Add or update a scope",
+          "remove_scope": "Remove a scope"
+        }
+      },
+      "defaults": {
+        "title": "Reminder defaults",
+        "description": "Defaults apply to new tasks. Quiet hours must use HH:MM in the Home Assistant timezone; leave both fields empty to disable quiet hours.",
+        "data": {
+          "default_reminder_interval_minutes": "Default reminder interval (minutes)",
+          "default_max_reminders": "Default maximum reminders (0 is unlimited)",
+          "default_scopes": "Default scopes",
+          "quiet_hours_start": "Quiet hours start",
+          "quiet_hours_end": "Quiet hours end"
+        },
+        "data_description": {
+          "default_reminder_interval_minutes": "Minutes between reminders while a task is due.",
+          "default_max_reminders": "Reminders sent per cycle before stopping; 0 sends reminders until completion.",
+          "default_scopes": "Scopes that new tasks use when scopes are omitted.",
+          "quiet_hours_start": "Local start time of the quiet window, for example 22:00.",
+          "quiet_hours_end": "Local end time of the quiet window, for example 07:00."
+        }
+      },
+      "scope": {
+        "title": "Add or update a scope",
+        "description": "Save a named set of notification targets. Enter an existing scope ID to replace it.",
+        "data": {
+          "scope_id": "Scope ID",
+          "notify_entities": "Notify entities",
+          "notify_services": "Legacy notify services",
+          "persistent": "Persistent notification"
+        },
+        "data_description": {
+          "scope_id": "Lowercase letters, digits, and underscores.",
+          "notify_entities": "Notify entities that receive a push notification.",
+          "notify_services": "Legacy notify services such as mobile_app_aidan, separated by commas.",
+          "persistent": "Create a Home Assistant persistent notification."
+        }
+      },
+      "remove_scope": {
+        "title": "Remove a scope",
+        "description": "Tasks that reference the removed scope stop notifying through it.",
+        "data": {
+          "scope_id": "Scope"
+        }
+      }
+    },
+    "error": {
+      "invalid_options": "The options are invalid. Check the interval, maximum reminders, and quiet hours.",
+      "invalid_scope": "The scope is invalid. Provide a valid scope ID and at least one target."
+    },
+    "abort": {
+      "no_scopes": "No scopes are defined."
+    }
+  },
   "services": {
     "create": {
       "name": "Create task",
@@ -34,6 +95,22 @@
         "enabled": {
           "name": "Enabled",
           "description": "Whether the task is active."
+        },
+        "scopes": {
+          "name": "Scopes",
+          "description": "Scope IDs that receive reminders. Defaults to the configured default scopes."
+        },
+        "reminder_interval_minutes": {
+          "name": "Reminder interval",
+          "description": "Minutes between reminders while the task is due. Defaults to the configured default."
+        },
+        "max_reminders": {
+          "name": "Maximum reminders",
+          "description": "Reminders per cycle before stopping; 0 is unlimited. Defaults to the configured default."
+        },
+        "quiet_hours": {
+          "name": "Quiet hours",
+          "description": "Quiet window as {\"start\": \"22:00\", \"end\": \"07:00\"} or null to inherit the default. Use equal start and end to disable quiet hours for this task."
         }
       }
     },
@@ -60,6 +137,22 @@
         "due_at": {
           "name": "Due at",
           "description": "Explicit due time as ISO 8601. Overrides the schedule calculation for this cycle."
+        },
+        "scopes": {
+          "name": "Scopes",
+          "description": "Scope IDs that receive reminders. An empty list disables notifications for the task."
+        },
+        "reminder_interval_minutes": {
+          "name": "Reminder interval",
+          "description": "Minutes between reminders while the task is due."
+        },
+        "max_reminders": {
+          "name": "Maximum reminders",
+          "description": "Reminders per cycle before stopping; 0 is unlimited."
+        },
+        "quiet_hours": {
+          "name": "Quiet hours",
+          "description": "Quiet window as {\"start\": \"22:00\", \"end\": \"07:00\"}, null to inherit the default, or equal start and end to disable."
         }
       }
     },
@@ -86,6 +179,24 @@
           "description": "Optional completion time as ISO 8601. Must not be in the future."
         }
       }
+    },
+    "snooze": {
+      "name": "Snooze task",
+      "description": "Silences reminders until a time and restarts the reminder sequence. Provide either until or minutes.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "Identifier of the task to snooze."
+        },
+        "until": {
+          "name": "Until",
+          "description": "Snooze expiry as ISO 8601. Must be in the future."
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "Snooze duration in minutes."
+        }
+      }
     }
   },
   "exceptions": {
@@ -104,11 +215,23 @@
     "invalid_schedule": {
       "message": "Schedule is invalid: {reason}"
     },
+    "invalid_setting": {
+      "message": "Setting is invalid: {reason}"
+    },
     "invalid_datetime": {
       "message": "Invalid datetime: {value}"
     },
     "completion_in_future": {
       "message": "Completion time must not be in the future."
+    },
+    "scope_not_found": {
+      "message": "Scope {scope_id} does not exist. Add it in the integration options first."
+    },
+    "snooze_target_required": {
+      "message": "Provide exactly one of until or minutes."
+    },
+    "snooze_in_past": {
+      "message": "Snooze expiry must be in the future."
     },
     "no_changes": {
       "message": "Update requires at least one field."

@@ -18,7 +18,7 @@ _WEEKDAY_INDEX = {name: index for index, name in enumerate(WEEKDAYS)}
 _MAX_SEARCH_DAYS = 400
 
 
-def _parse_time(value: Any) -> str:
+def parse_time_of_day(value: Any) -> str:
     """Validate a HH:MM 24-hour time and return it normalized."""
     if not isinstance(value, str):
         raise vol.Invalid("time must be a HH:MM string")
@@ -69,7 +69,7 @@ def _normalize_calendar(value: Mapping[str, Any]) -> dict[str, Any]:
         raise vol.Invalid(f"rule must be one of {', '.join(CALENDAR_RULES)}")
     if "time" not in value:
         raise vol.Invalid("calendar schedule requires time")
-    at_time = _parse_time(value["time"])
+    at_time = parse_time_of_day(value["time"])
 
     if rule == "daily":
         _reject_extra_keys(value, {"type", "rule", "time"})

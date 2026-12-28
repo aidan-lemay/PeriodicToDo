@@ -25,6 +25,31 @@ create:
       default: true
       selector:
         boolean:
+    scopes:
+      required: false
+      example: '["phones"]'
+      selector:
+        object:
+    reminder_interval_minutes:
+      required: false
+      example: 1440
+      selector:
+        number:
+          min: 1
+          max: 525600
+          mode: box
+    max_reminders:
+      required: false
+      example: 0
+      selector:
+        number:
+          min: 0
+          mode: box
+    quiet_hours:
+      required: false
+      example: '{"start": "22:00", "end": "07:00"}'
+      selector:
+        object:
 
 update:
   fields:
@@ -52,6 +77,31 @@ update:
       example: "2027-02-01T09:00:00-05:00"
       selector:
         text:
+    scopes:
+      required: false
+      example: '["phones"]'
+      selector:
+        object:
+    reminder_interval_minutes:
+      required: false
+      example: 720
+      selector:
+        number:
+          min: 1
+          max: 525600
+          mode: box
+    max_reminders:
+      required: false
+      example: 3
+      selector:
+        number:
+          min: 0
+          mode: box
+    quiet_hours:
+      required: false
+      example: '{"start": "22:00", "end": "07:00"}'
+      selector:
+        object:
 
 delete:
   fields:
@@ -73,3 +123,24 @@ complete:
       example: "2027-01-10T09:00:00-05:00"
       selector:
         text:
+
+snooze:
+  fields:
+    task_id:
+      required: true
+      example: "clean_gutters"
+      selector:
+        text:
+    until:
+      required: false
+      example: "2027-01-15T09:00:00-05:00"
+      selector:
+        text:
+    minutes:
+      required: false
+      example: 480
+      selector:
+        number:
+          min: 1
+          max: 525600
+          mode: box

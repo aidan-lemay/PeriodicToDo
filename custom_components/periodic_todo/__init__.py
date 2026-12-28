@@ -9,6 +9,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, PLATFORMS
 from .manager import PeriodicTodoManager
+from .notifications import ReminderEngine
 from .services import async_setup_services
 
 type PeriodicTodoConfigEntry = ConfigEntry[PeriodicTodoManager]
@@ -28,6 +29,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PeriodicTodoConfigEntry)
     await manager.async_load()
     entry.runtime_data = manager
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    engine = ReminderEngine(hass, manager)
+    manager.reminder_engine = engine
+    await engine.async_start()
     return True
 
 
@@ -35,4 +40,8 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: PeriodicTodoConfigEntry
 ) -> bool:
     """Unload a config entry."""
+    manager = entry.runtime_data
+    if manager.reminder_engine is not None:
+        manager.reminder_engine.async_stop()
+        manager.reminder_engine = None
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

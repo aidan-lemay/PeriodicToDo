@@ -18,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, SIGNAL_TASKS_CHANGED
-from .entity import PeriodicTodoTaskEntity, is_overdue
+from .entity import PeriodicTodoTaskEntity, is_overdue, overdue_boundary
 from .manager import PeriodicTodoManager
 from .models import datetime_to_iso
 
@@ -52,6 +52,11 @@ class PeriodicTodoOverdueSensor(PeriodicTodoTaskEntity, BinarySensorEntity):
             "task_id": task.id,
             "enabled": task.enabled,
             "due_at": datetime_to_iso(task.due_at),
+            "snoozed_until": (
+                datetime_to_iso(task.snoozed_until)
+                if task.snoozed_until is not None
+                else None
+            ),
             "last_completed_at": (
                 datetime_to_iso(task.last_completed_at)
                 if task.last_completed_at is not None
@@ -62,9 +67,9 @@ class PeriodicTodoOverdueSensor(PeriodicTodoTaskEntity, BinarySensorEntity):
     @callback
     def _next_boundary(self) -> datetime | None:
         task = self.task
-        if task is None or not task.enabled:
+        if task is None:
             return None
-        return task.due_at if task.due_at > dt_util.utcnow() else None
+        return overdue_boundary(task, dt_util.utcnow())
 
 
 async def async_setup_entry(

@@ -19,10 +19,12 @@ from .entity import (
     PeriodicTodoGlobalEntity,
     PeriodicTodoTaskEntity,
     is_overdue,
+    overdue_boundary,
     task_status,
 )
 from .manager import PeriodicTodoManager
 from .models import Task, datetime_to_iso
+from .notifications import effective_quiet_hours, next_notification_at
 
 
 class PeriodicTodoDueSensor(PeriodicTodoTaskEntity, SensorEntity):
@@ -51,6 +53,8 @@ class PeriodicTodoDueSensor(PeriodicTodoTaskEntity, SensorEntity):
         task = self.task
         if task is None:
             return {}
+        options = self._manager.options
+        next_notification = next_notification_at(task, options, self._manager.tz)
         return {
             "task_id": task.id,
             "schedule": task.schedule,
@@ -64,6 +68,26 @@ class PeriodicTodoDueSensor(PeriodicTodoTaskEntity, SensorEntity):
             ),
             "completion_count": task.completion_count,
             "created_at": datetime_to_iso(task.created_at),
+            "scopes": list(task.scopes),
+            "reminder_interval_minutes": task.reminder_interval_minutes,
+            "max_reminders": task.max_reminders,
+            "quiet_hours": effective_quiet_hours(task, options),
+            "snoozed_until": (
+                datetime_to_iso(task.snoozed_until)
+                if task.snoozed_until is not None
+                else None
+            ),
+            "last_notified_at": (
+                datetime_to_iso(task.last_notified_at)
+                if task.last_notified_at is not None
+                else None
+            ),
+            "notification_count": task.notification_count,
+            "next_notification_at": (
+                datetime_to_iso(next_notification)
+                if next_notification is not None
+                else None
+            ),
         }
 
     @callback
@@ -71,7 +95,13 @@ class PeriodicTodoDueSensor(PeriodicTodoTaskEntity, SensorEntity):
         task = self.task
         if task is None or not task.enabled:
             return None
-        return task.due_at if task.due_at > dt_util.utcnow() else None
+        now = dt_util.utcnow()
+        boundaries = [
+            point
+            for point in (task.due_at, task.snoozed_until)
+            if point is not None and point > now
+        ]
+        return min(boundaries) if boundaries else None
 
 
 class OverdueCountSensor(PeriodicTodoGlobalEntity, SensorEntity):
@@ -92,14 +122,12 @@ class OverdueCountSensor(PeriodicTodoGlobalEntity, SensorEntity):
     @callback
     def _next_boundary(self) -> datetime | None:
         now = dt_util.utcnow()
-        return min(
-            (
-                task.due_at
-                for task in self._manager.tasks()
-                if task.enabled and task.due_at > now
-            ),
-            default=None,
-        )
+        boundaries = [
+            boundary
+            for task in self._manager.tasks()
+            if (boundary := overdue_boundary(task, now)) is not None
+        ]
+        return min(boundaries) if boundaries else None
 
 
 class NextDueSensor(PeriodicTodoGlobalEntity, SensorEntity):
