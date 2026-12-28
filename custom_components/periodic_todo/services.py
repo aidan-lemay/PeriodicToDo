@@ -5,11 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 
 import probatio as vol
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 
 from .const import DOMAIN
-from .manager import PeriodicTodoManager, validate_task_id, validation_error
+from .manager import get_loaded_manager, validate_task_id
 from .notifications import (
     normalize_max_reminders,
     normalize_minutes,
@@ -75,15 +74,6 @@ SNOOZE_SCHEMA = vol.Schema(
 )
 
 
-def _get_manager(hass: HomeAssistant) -> PeriodicTodoManager:
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.state is ConfigEntryState.LOADED:
-            manager = getattr(entry, "runtime_data", None)
-            if isinstance(manager, PeriodicTodoManager):
-                return manager
-    raise validation_error("not_loaded")
-
-
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register Periodic ToDo services."""
@@ -91,7 +81,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         return
 
     async def _async_create(call: ServiceCall) -> None:
-        manager = _get_manager(hass)
+        manager = get_loaded_manager(hass)
         await manager.async_create_task(
             name=call.data["name"],
             schedule=call.data["schedule"],
@@ -105,7 +95,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         )
 
     async def _async_update(call: ServiceCall) -> None:
-        manager = _get_manager(hass)
+        manager = get_loaded_manager(hass)
         kwargs = {}
         for key in (
             "name",
@@ -122,17 +112,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
         await manager.async_update_task(call.data["task_id"], **kwargs)
 
     async def _async_delete(call: ServiceCall) -> None:
-        manager = _get_manager(hass)
+        manager = get_loaded_manager(hass)
         await manager.async_delete_task(call.data["task_id"])
 
     async def _async_complete(call: ServiceCall) -> None:
-        manager = _get_manager(hass)
+        manager = get_loaded_manager(hass)
         await manager.async_complete_task(
             call.data["task_id"], completed_at=call.data.get("completed_at")
         )
 
     async def _async_snooze(call: ServiceCall) -> None:
-        manager = _get_manager(hass)
+        manager = get_loaded_manager(hass)
         await manager.async_snooze_task(
             call.data["task_id"],
             until=call.data.get("until"),

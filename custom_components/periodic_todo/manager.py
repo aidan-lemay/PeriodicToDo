@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import probatio as vol
 from homeassistant.components import persistent_notification
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -65,6 +65,16 @@ def validation_error(key: str, **placeholders: str) -> ServiceValidationError:
         translation_key=key,
         translation_placeholders=placeholders,
     )
+
+
+def get_loaded_manager(hass: HomeAssistant) -> PeriodicTodoManager:
+    """Return the manager of the loaded config entry."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED:
+            manager = getattr(entry, "runtime_data", None)
+            if isinstance(manager, PeriodicTodoManager):
+                return manager
+    raise validation_error("not_loaded")
 
 
 class PeriodicTodoManager:

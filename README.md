@@ -9,9 +9,27 @@ Install the integration manually or through HACS.
 1. Copy `custom_components/periodic_todo` into the Home Assistant `config/custom_components` directory, or add `https://github.com/aidan-lemay/PeriodicToDo` as a custom repository in HACS.
 2. Restart Home Assistant.
 3. Open **Settings > Devices & services > Add integration** and select **Periodic ToDo**.
-4. Create tasks with the `periodic_todo.create` action.
+4. Open **Periodic ToDo** in the sidebar to create and manage tasks, scopes, and defaults.
 
 Home Assistant 2026.11 and newer ship HACS as the built-in Marketplace ([HACS and the Marketplace](https://www.hacs.xyz/docs/marketplace/)).
+
+## Sidebar panel
+
+The integration adds a **Periodic ToDo** page to the sidebar for administrators at `/periodic_todo`. The page manages tasks, scopes, and reminder defaults without YAML or action calls.
+
+1. Open **Periodic ToDo** in the sidebar.
+2. Select **Add task** to set the name, schedule, first due time, scopes, reminder interval, max reminders, quiet hours, and enabled state.
+3. Use **Complete**, **Snooze**, **Edit**, and **Delete** on each task.
+4. Use **Add scope**, **Edit**, and **Delete** in the Scopes card to manage notification targets. Notify entities are listed from the current `notify.*` entities; additional entity IDs and legacy notify services use comma-separated text.
+5. Use **Edit defaults** in the Reminder defaults card to set default scopes, interval, max reminders, and quiet hours.
+
+Panel behavior:
+
+1. The panel requires an administrator account. Non-admin users do not see it in the sidebar.
+2. Task and scope changes apply immediately. The panel receives updates from automations, services, and the options flow.
+3. Removing a scope does not edit existing tasks; tasks that reference the removed scope stop notifying through it and show `next_notification_at: null` until updated.
+4. The page serves its script from `/periodic_todo_static/periodic-todo-panel.js`. The script loads from the integration directory with no external dependencies.
+5. Services and the options flow continue to work and edit the same task and option data.
 
 ## Schedules
 

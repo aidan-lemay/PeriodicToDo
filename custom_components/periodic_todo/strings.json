@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up Periodic ToDo",
-        "description": "Adds the Periodic ToDo integration. Create tasks with the periodic_todo.create action."
+        "description": "Adds the Periodic ToDo integration. Manage tasks from the Periodic ToDo sidebar panel or with the periodic_todo actions."
       }
     },
     "abort": {

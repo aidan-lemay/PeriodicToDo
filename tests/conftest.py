@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+import custom_components  # noqa: F401  # Bind the repo package before PHCC adds its testing_config path.
+
 pytest_plugins = "pytest_homeassistant_custom_component"
 
 DOMAIN = "periodic_todo"
