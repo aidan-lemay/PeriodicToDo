@@ -1,0 +1,15 @@
+"""Constants for the Periodic ToDo integration."""
+
+from homeassistant.const import Platform
+
+DOMAIN = "periodic_todo"
+NAME = "Periodic ToDo"
+VERSION = "0.1.0"
+
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
+
+STORAGE_KEY = f"{DOMAIN}.tasks"
+STORAGE_VERSION = 1
+HISTORY_LIMIT = 20
+
+SIGNAL_TASKS_CHANGED = f"{DOMAIN}_tasks_changed"

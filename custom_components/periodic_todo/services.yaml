@@ -1,0 +1,75 @@
+create:
+  fields:
+    name:
+      required: true
+      example: "Clean gutters"
+      selector:
+        text:
+    schedule:
+      required: true
+      example: '{"type": "interval", "every": 6, "unit": "months"}'
+      selector:
+        object:
+    task_id:
+      required: false
+      example: "clean_gutters"
+      selector:
+        text:
+    first_due:
+      required: false
+      example: "2027-01-15T09:00:00-05:00"
+      selector:
+        text:
+    enabled:
+      required: false
+      default: true
+      selector:
+        boolean:
+
+update:
+  fields:
+    task_id:
+      required: true
+      example: "clean_gutters"
+      selector:
+        text:
+    name:
+      required: false
+      example: "Clean gutters"
+      selector:
+        text:
+    schedule:
+      required: false
+      example: '{"type": "interval", "every": 90, "unit": "days"}'
+      selector:
+        object:
+    enabled:
+      required: false
+      selector:
+        boolean:
+    due_at:
+      required: false
+      example: "2027-02-01T09:00:00-05:00"
+      selector:
+        text:
+
+delete:
+  fields:
+    task_id:
+      required: true
+      example: "clean_gutters"
+      selector:
+        text:
+
+complete:
+  fields:
+    task_id:
+      required: true
+      example: "clean_gutters"
+      selector:
+        text:
+    completed_at:
+      required: false
+      example: "2027-01-10T09:00:00-05:00"
+      selector:
+        text:

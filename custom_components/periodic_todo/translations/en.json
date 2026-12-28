@@ -1,0 +1,120 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Periodic ToDo",
+        "description": "Adds the Periodic ToDo integration. Create tasks with the periodic_todo.create action."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Periodic ToDo is already set up."
+    }
+  },
+  "services": {
+    "create": {
+      "name": "Create task",
+      "description": "Creates a periodic task.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Task name. Generates the task ID when task_id is omitted."
+        },
+        "schedule": {
+          "name": "Schedule",
+          "description": "Interval schedule {\"type\": \"interval\", \"every\": 6, \"unit\": \"months\"} or calendar schedule {\"type\": \"calendar\", \"rule\": \"weekly\", \"weekdays\": [\"mon\"], \"time\": \"09:00\"}."
+        },
+        "task_id": {
+          "name": "Task ID",
+          "description": "Optional lowercase identifier. Defaults to a slug of the name."
+        },
+        "first_due": {
+          "name": "First due",
+          "description": "Optional initial due time as ISO 8601. Defaults to one schedule period after creation."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether the task is active."
+        }
+      }
+    },
+    "update": {
+      "name": "Update task",
+      "description": "Updates task fields. A new schedule recalculates the due time from the last completion, or from creation when never completed.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "Identifier of the task to update."
+        },
+        "name": {
+          "name": "Name",
+          "description": "New task name."
+        },
+        "schedule": {
+          "name": "Schedule",
+          "description": "New schedule mapping."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether the task is active."
+        },
+        "due_at": {
+          "name": "Due at",
+          "description": "Explicit due time as ISO 8601. Overrides the schedule calculation for this cycle."
+        }
+      }
+    },
+    "delete": {
+      "name": "Delete task",
+      "description": "Deletes a task and its entities.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "Identifier of the task to delete."
+        }
+      }
+    },
+    "complete": {
+      "name": "Complete task",
+      "description": "Marks a task complete and restarts its timer from the completion time.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "Identifier of the task to complete."
+        },
+        "completed_at": {
+          "name": "Completed at",
+          "description": "Optional completion time as ISO 8601. Must not be in the future."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "task_not_found": {
+      "message": "Task {task_id} does not exist."
+    },
+    "task_exists": {
+      "message": "Task {task_id} already exists."
+    },
+    "invalid_task_id": {
+      "message": "Task ID must start with a lowercase letter or digit and contain only lowercase letters, digits, and underscores."
+    },
+    "invalid_name": {
+      "message": "Task name must not be empty."
+    },
+    "invalid_schedule": {
+      "message": "Schedule is invalid: {reason}"
+    },
+    "invalid_datetime": {
+      "message": "Invalid datetime: {value}"
+    },
+    "completion_in_future": {
+      "message": "Completion time must not be in the future."
+    },
+    "no_changes": {
+      "message": "Update requires at least one field."
+    },
+    "not_loaded": {
+      "message": "Periodic ToDo is not loaded."
+    }
+  }
+}

@@ -1,0 +1,9 @@
+homeassistant==2026.10.4
+pytest-homeassistant-custom-component==0.13.375
+freezegun==1.5.5
+# Match Home Assistant 2026.10.4 bluetooth pins so the test harness patches resolve.
+habluetooth==7.1.2
+bluetooth-auto-recovery==1.6.4
+bleak==3.0.2
+bleak-retry-connector==4.7.1
+dbus-fast==5.0.22
