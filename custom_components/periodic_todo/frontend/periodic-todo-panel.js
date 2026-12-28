@@ -1212,7 +1212,7 @@ class PeriodicTodoPanel extends HTMLElement {
           field(
             "Legacy notify services",
             servicesInput,
-            "Comma-separated service names, with or without the notify. prefix.",
+            "Comma-separated service names, with or without the notify. prefix. mobile_app_* services receive Done and Snooze action buttons.",
           ),
           persistentBox.el,
         ),

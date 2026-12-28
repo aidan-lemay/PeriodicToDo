@@ -26,6 +26,7 @@ from .const import (
     EVENT_REMINDER_SENT,
     SIGNAL_TASKS_CHANGED,
 )
+from .mobile_actions import is_mobile_app_service, mobile_action_data
 from .schedule import parse_time_of_day
 from .status import task_status
 
@@ -464,11 +465,10 @@ class ReminderEngine:
                     task.id,
                 )
                 continue
-            await self._async_call_notify(
-                task.id,
-                service,
-                {"title": title, "message": message},
-            )
+            data: dict[str, Any] = {"title": title, "message": message}
+            if is_mobile_app_service(service):
+                data["data"] = mobile_action_data(task.id)
+            await self._async_call_notify(task.id, service, data)
 
     async def _async_call_notify(
         self,

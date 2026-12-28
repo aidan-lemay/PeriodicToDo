@@ -70,7 +70,7 @@ Scope behavior:
 | Scope field | Behavior |
 | --- | --- |
 | `notify_entities` | Calls `notify.send_message` with the listed notify entities as targets. Missing entities are skipped with a warning. |
-| `notify_services` | Calls legacy `notify.<service>` actions such as `notify.mobile_app_aidan`. The `notify.` prefix is optional in configuration. Missing services are skipped with a warning. |
+| `notify_services` | Calls legacy `notify.<service>` actions such as `notify.mobile_app_aidan`. The `notify.` prefix is optional in configuration. Mobile app services named `mobile_app_*` receive notification tags and Done/Snooze action buttons. Missing services are skipped with a warning. |
 | `persistent` | Creates a persistent notification with ID `periodic_todo_<task_id>`. Later reminders overwrite it. |
 
 Reminder behavior:
@@ -82,6 +82,22 @@ Reminder behavior:
 5. `periodic_todo.snooze` dismisses the persistent notification, resets the reminder count, and suppresses reminders until the snooze expiry. Reminders restart at the expiry.
 6. Tasks without a defined scope do not notify.
 7. Reminder timestamps and counters persist across restarts. A restart does not resend an already-sent reminder.
+
+## Actionable mobile notifications
+
+Scopes that include a legacy Companion app service named `mobile_app_<device>` send reminders with a notification tag and two action buttons: **Done** and **Snooze**.
+
+1. Add `mobile_app_<device>` under the scope's `notify_services` field, or in the sidebar panel under **Legacy notify services**. The `notify.` prefix is optional.
+2. Modern `notify.<device>` entities in `notify_entities` receive plain push notifications only; Home Assistant's `notify.send_message` action does not accept action button data. To get both push and buttons, use the legacy `mobile_app_<device>` service alone. Using both the notify entity and the legacy service for the same device sends duplicate pushes.
+3. Tapping **Done** completes the task, records the completion time, restarts the timer from that time, and clears the notification from the device.
+4. Tapping **Snooze** snoozes the task for its `reminder_interval_minutes` value, resets the reminder sequence, and clears the notification. Reminders resume at the snooze expiry.
+5. Traits:
+   - Notification tag: `periodic_todo_<task_id>`. Repeat reminders use the same tag, so the device replaces the prior notification instead of stacking them.
+   - Done action: `PERIODIC_TODO_DONE_<task_id>`.
+   - Snooze action: `PERIODIC_TODO_SNOOZE_<task_id>`.
+6. Action handling is automatic. The integration listens for the Companion app `mobile_app_notification_action` event and handles only actions with the task IDs in its own format. Do not add a second automation for the same action IDs.
+7. Completing, skipping, snoozing, disabling, or deleting a task sends a `clear_notification` message with the task tag to the mobile app services in the task's scopes. Tapping a button on a notification for a deleted task is ignored.
+8. Buttons require the Companion app with actionable notifications support. Older devices or other notify services still receive the text notification without buttons.
 
 ## Actions
 

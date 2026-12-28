@@ -26,6 +26,7 @@ from .const import (
     STORAGE_KEY,
     STORAGE_VERSION,
 )
+from .mobile_actions import async_clear_mobile_notifications
 from .models import Task, datetime_to_iso
 from .notifications import (
     ReminderEngine,
@@ -308,6 +309,7 @@ class PeriodicTodoManager:
 
         async with self._lock:
             task = self.get_task(task_id)
+            was_enabled = task.enabled
             if name is not None:
                 task.name = name.strip()
             if enabled is not None:
@@ -329,9 +331,12 @@ class PeriodicTodoManager:
                 task.due_at = override_due
             await self._async_save()
 
-        if enabled is False:
+        if was_enabled and not task.enabled:
             persistent_notification.async_dismiss(
                 self.hass, notification_id(task_id)
+            )
+            await async_clear_mobile_notifications(
+                self.hass, self.options, task_id, task.scopes
             )
         self._notify_changed()
         return task
@@ -339,10 +344,14 @@ class PeriodicTodoManager:
     async def async_delete_task(self, task_id: str) -> None:
         """Delete a task and persist the change."""
         async with self._lock:
-            self.get_task(task_id)
+            task = self.get_task(task_id)
+            scopes = list(task.scopes)
             del self._tasks[task_id]
             await self._async_save()
         persistent_notification.async_dismiss(self.hass, notification_id(task_id))
+        await async_clear_mobile_notifications(
+            self.hass, self.options, task_id, scopes
+        )
         self._notify_changed()
 
     async def async_complete_task(
@@ -378,6 +387,9 @@ class PeriodicTodoManager:
             },
         )
         persistent_notification.async_dismiss(self.hass, notification_id(task_id))
+        await async_clear_mobile_notifications(
+            self.hass, self.options, task_id, task.scopes
+        )
         self._notify_changed()
         return task
 
@@ -398,6 +410,9 @@ class PeriodicTodoManager:
             await self._async_save()
 
         persistent_notification.async_dismiss(self.hass, notification_id(task_id))
+        await async_clear_mobile_notifications(
+            self.hass, self.options, task_id, task.scopes
+        )
         self._notify_changed()
         return task
 
@@ -428,6 +443,9 @@ class PeriodicTodoManager:
             await self._async_save()
 
         persistent_notification.async_dismiss(self.hass, notification_id(task_id))
+        await async_clear_mobile_notifications(
+            self.hass, self.options, task_id, task.scopes
+        )
         self._notify_changed()
         return task
 

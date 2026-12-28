@@ -51,7 +51,7 @@
         "data_description": {
           "scope_id": "Lowercase letters, digits, and underscores.",
           "notify_entities": "Notify entities that receive a push notification.",
-          "notify_services": "Legacy notify services such as mobile_app_aidan, separated by commas.",
+          "notify_services": "Legacy notify services such as mobile_app_aidan, separated by commas. mobile_app_* services receive Done and Snooze action buttons.",
           "persistent": "Create a Home Assistant persistent notification."
         }
       },
