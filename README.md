@@ -210,7 +210,7 @@ actions:
 
 ## Entities
 
-Each task creates a due sensor and an overdue binary sensor. Two global sensors summarize all tasks.
+Each task creates a due sensor and an overdue binary sensor. Global entities summarize tasks and provide calendar and to-do dashboard views.
 
 | Entity | Type | Meaning |
 | --- | --- | --- |
@@ -218,8 +218,61 @@ Each task creates a due sensor and an overdue binary sensor. Two global sensors 
 | `binary_sensor.periodic_todo_<task_id>_overdue` | Problem binary sensor | On when the task is enabled, due, and not snoozed. Attributes: `task_id`, `enabled`, `due_at`, `snoozed_until`, `last_completed_at`. |
 | `sensor.periodic_todo_overdue_count` | Sensor | Number of enabled tasks that are due and not snoozed. |
 | `sensor.periodic_todo_next_due` | Timestamp sensor | Earliest due time among enabled tasks, including snoozed tasks. Attributes: `task_id`, `task_name`, `overdue`. |
+| `calendar.periodic_todo` | Calendar | Due dates for enabled tasks. Overdue events extend to one hour from the current time so they stay visible on current views. Event descriptions include status, task ID, and completion count. `calendar.get_events` returns events for a requested range. |
+| `todo.periodic_todo` | To-do list | Enabled tasks as incomplete items with due times and status descriptions, ordered by due time. Checking an item completes the task and advances its due time. Renaming an item renames the task. Item creation, deletion, moving, and due-date editing are not supported from the to-do entity; use the sidebar panel or actions. |
 
 The `status` attribute is `ok` before the due time, `snoozed` while a due task is inside its snooze window, `due` when a task is due and not snoozed, and `disabled` when the task is disabled. `overdue` is true only in the `due` status. `next_notification_at` is `null` when reminders are disabled or exhausted, for example on a task with no defined scope or after reaching `max_reminders`.
+
+## Dashboard cards
+
+Use Home Assistant's built-in cards on any dashboard. The to-do list card is the interactive dashboard card for completing tasks; the calendar card shows due dates; the entities and markdown cards provide status alerts.
+
+1. Interactive task list:
+
+```yaml
+type: todo-list
+entity: todo.periodic_todo
+```
+
+2. Due dates:
+
+```yaml
+type: calendar
+entities:
+  - calendar.periodic_todo
+initial_view: listWeek
+```
+
+3. Status summary:
+
+```yaml
+type: entities
+title: Periodic ToDo
+entities:
+  - entity: sensor.periodic_todo_overdue_count
+  - entity: sensor.periodic_todo_next_due
+```
+
+4. Overdue task alert:
+
+```yaml
+type: markdown
+title: Overdue tasks
+content: >-
+  {% set overdue = states.sensor
+    | selectattr('attributes.task_id', 'defined')
+    | selectattr('attributes.overdue', 'eq', true)
+    | list %}
+  {% if overdue %}
+  {% for task in overdue %}
+  - {{ task.name }} (due {{ as_timestamp(task.state) | timestamp_custom('%Y-%m-%d %H:%M') }})
+  {% endfor %}
+  {% else %}
+  No overdue tasks.
+  {% endif %}
+```
+
+Checking an item in the to-do list card calls `todo.update_item` with status `completed`, which completes the task and restarts its timer. The item stays in the list with the new due time because tasks repeat. The calendar and to-do entities update on task changes; the calendar also wakes at the next due time.
 
 ## Development
 
