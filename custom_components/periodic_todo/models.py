@@ -83,6 +83,39 @@ class Task:
             "notification_count": self.notification_count,
         }
 
+    def as_event_data(self) -> dict[str, Any]:
+        """Serialize the task for Home Assistant bus event payloads."""
+        return {
+            "task_id": self.id,
+            "name": self.name,
+            "schedule": dict(self.schedule),
+            "enabled": self.enabled,
+            "due_at": datetime_to_iso(self.due_at),
+            "last_completed_at": (
+                datetime_to_iso(self.last_completed_at)
+                if self.last_completed_at is not None
+                else None
+            ),
+            "completion_count": self.completion_count,
+            "scopes": list(self.scopes),
+            "reminder_interval_minutes": self.reminder_interval_minutes,
+            "max_reminders": self.max_reminders,
+            "quiet_hours": (
+                dict(self.quiet_hours) if self.quiet_hours is not None else None
+            ),
+            "snoozed_until": (
+                datetime_to_iso(self.snoozed_until)
+                if self.snoozed_until is not None
+                else None
+            ),
+            "last_notified_at": (
+                datetime_to_iso(self.last_notified_at)
+                if self.last_notified_at is not None
+                else None
+            ),
+            "notification_count": self.notification_count,
+        }
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Task:
         """Deserialize a task from storage."""

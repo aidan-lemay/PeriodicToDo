@@ -197,6 +197,20 @@
           "description": "Snooze duration in minutes."
         }
       }
+    },
+    "skip": {
+      "name": "Skip task",
+      "description": "Advances a task to its next due time without recording a completion or resetting the completion count.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "Identifier of the task to skip."
+        }
+      }
+    },
+    "list": {
+      "name": "List tasks",
+      "description": "Returns all tasks with status fields plus the current options. Call with response data enabled."
     }
   },
   "exceptions": {

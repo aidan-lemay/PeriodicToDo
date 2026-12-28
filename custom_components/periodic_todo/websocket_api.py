@@ -15,19 +15,10 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
 )
-from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, NAME, SIGNAL_TASKS_CHANGED
-from .entity import is_overdue, task_status
-from .manager import (
-    PeriodicTodoManager,
-    get_loaded_manager,
-    validate_task_id,
-)
-from .models import datetime_to_iso
+from .manager import get_loaded_manager, validate_task_id
 from .notifications import (
-    effective_quiet_hours,
-    next_notification_at,
     normalize_max_reminders,
     normalize_minutes,
     normalize_options,
@@ -36,6 +27,7 @@ from .notifications import (
     normalize_scopes_list,
 )
 from .schedule import normalize_schedule
+from .views import build_snapshot
 
 PANEL_URL_PATH = DOMAIN
 PANEL_STATIC_URL = f"/{DOMAIN}_static"
@@ -68,33 +60,6 @@ _UPDATE_OPTIONAL = {
     vol.Optional("max_reminders"): normalize_max_reminders,
     vol.Optional("quiet_hours"): normalize_quiet_hours,
 }
-
-
-def build_snapshot(hass: HomeAssistant, manager: PeriodicTodoManager) -> dict[str, Any]:
-    """Return tasks and options for the panel."""
-    now = dt_util.utcnow()
-    tasks = []
-    for task in manager.tasks():
-        next_at = next_notification_at(task, manager.options, manager.tz, now)
-        data = task.as_dict()
-        data.update(
-            {
-                "status": task_status(task, now),
-                "overdue": is_overdue(task, now),
-                "next_notification_at": (
-                    datetime_to_iso(next_at) if next_at is not None else None
-                ),
-                "quiet_hours_effective": effective_quiet_hours(
-                    task, manager.options
-                ),
-            }
-        )
-        tasks.append(data)
-    return {
-        "tasks": tasks,
-        "options": manager.options,
-        "time_zone": str(manager.tz),
-    }
 
 
 @websocket_api.websocket_command(

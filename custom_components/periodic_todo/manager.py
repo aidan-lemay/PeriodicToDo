@@ -18,8 +18,15 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, HISTORY_LIMIT, SIGNAL_TASKS_CHANGED, STORAGE_KEY, STORAGE_VERSION
-from .models import Task
+from .const import (
+    DOMAIN,
+    EVENT_COMPLETED,
+    HISTORY_LIMIT,
+    SIGNAL_TASKS_CHANGED,
+    STORAGE_KEY,
+    STORAGE_VERSION,
+)
+from .models import Task, datetime_to_iso
 from .notifications import (
     ReminderEngine,
     normalize_max_reminders,
@@ -361,6 +368,33 @@ class PeriodicTodoManager:
             task.last_notified_at = None
             task.notification_count = 0
             task.due_at = next_due(completed, task.schedule, self.tz)
+            await self._async_save()
+
+        self.hass.bus.async_fire(
+            EVENT_COMPLETED,
+            {
+                **task.as_event_data(),
+                "completed_at": datetime_to_iso(completed),
+            },
+        )
+        persistent_notification.async_dismiss(self.hass, notification_id(task_id))
+        self._notify_changed()
+        return task
+
+    async def async_skip_task(self, task_id: str) -> Task:
+        """Advance a task to its next due time without recording completion."""
+        now = dt_util.utcnow()
+        async with self._lock:
+            task = self.get_task(task_id)
+            due_at = task.due_at
+            while True:
+                due_at = next_due(due_at, task.schedule, self.tz)
+                if due_at > now:
+                    break
+            task.due_at = due_at
+            task.snoozed_until = None
+            task.last_notified_at = None
+            task.notification_count = 0
             await self._async_save()
 
         persistent_notification.async_dismiss(self.hass, notification_id(task_id))

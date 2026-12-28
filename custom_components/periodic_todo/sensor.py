@@ -15,16 +15,11 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, SIGNAL_TASKS_CHANGED
-from .entity import (
-    PeriodicTodoGlobalEntity,
-    PeriodicTodoTaskEntity,
-    is_overdue,
-    overdue_boundary,
-    task_status,
-)
+from .entity import PeriodicTodoGlobalEntity, PeriodicTodoTaskEntity
 from .manager import PeriodicTodoManager
 from .models import Task, datetime_to_iso
 from .notifications import effective_quiet_hours, next_notification_at
+from .status import is_overdue, overdue_boundary, task_status
 
 
 class PeriodicTodoDueSensor(PeriodicTodoTaskEntity, SensorEntity):

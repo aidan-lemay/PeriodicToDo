@@ -21,9 +21,13 @@ from .const import (
     DEFAULT_MAX_REMINDERS,
     DEFAULT_REMINDER_INTERVAL_MINUTES,
     DOMAIN,
+    EVENT_DUE,
+    EVENT_OVERDUE,
+    EVENT_REMINDER_SENT,
     SIGNAL_TASKS_CHANGED,
 )
 from .schedule import parse_time_of_day
+from .status import task_status
 
 if TYPE_CHECKING:
     from .manager import PeriodicTodoManager
@@ -319,7 +323,7 @@ def notification_message(task: Task, tz: ZoneInfo) -> str:
 
 
 class ReminderEngine:
-    """Sends due reminders and arms a timer for the next reminder time."""
+    """Sends due reminders, fires events, and arms timers."""
 
     def __init__(self, hass: HomeAssistant, manager: PeriodicTodoManager) -> None:
         self.hass = hass
@@ -327,9 +331,14 @@ class ReminderEngine:
         self._unsub_timer = None
         self._unsub_signal = None
         self._lock = asyncio.Lock()
+        self._last_status: dict[str, str] = {}
 
     async def async_start(self) -> None:
-        """Subscribe to task changes and process anything already due."""
+        """Record the starting statuses, subscribe to changes, and sync."""
+        now = dt_util.utcnow()
+        self._last_status = {
+            task.id: task_status(task, now) for task in self.manager.tasks()
+        }
         self._unsub_signal = async_dispatcher_connect(
             self.hass, SIGNAL_TASKS_CHANGED, self._handle_tasks_changed
         )
@@ -359,6 +368,9 @@ class ReminderEngine:
             now = dt_util.utcnow()
             options = self.manager.options
             tz = self.manager.tz
+            due_tasks = self._track_statuses(now)
+            for task in due_tasks:
+                self.hass.bus.async_fire(EVENT_DUE, task.as_event_data())
             notified: list[str] = []
             for task in self.manager.tasks():
                 next_at = next_notification_at(task, options, tz, now)
@@ -368,8 +380,34 @@ class ReminderEngine:
                 notified.append(task.id)
             if notified:
                 await self.manager.async_record_notifications(notified, now)
+                for task_id in notified:
+                    task = self.manager.get_task_or_none(task_id)
+                    if task is None:
+                        continue
+                    payload = {
+                        **task.as_event_data(),
+                        "notified_at": now.astimezone(timezone.utc).isoformat(),
+                    }
+                    self.hass.bus.async_fire(EVENT_REMINDER_SENT, payload)
+                    if task.notification_count >= 2:
+                        self.hass.bus.async_fire(EVENT_OVERDUE, payload)
             self._reconcile_persistent(now)
             self._schedule_next(now)
+
+    def _track_statuses(self, now: datetime) -> list[Task]:
+        """Return tasks that just became due and update tracked statuses."""
+        due_tasks: list[Task] = []
+        current_ids: set[str] = set()
+        for task in self.manager.tasks():
+            current_ids.add(task.id)
+            status = task_status(task, now)
+            if status == "due" and self._last_status.get(task.id) != "due":
+                due_tasks.append(task)
+            self._last_status[task.id] = status
+        for task_id in list(self._last_status):
+            if task_id not in current_ids:
+                del self._last_status[task_id]
+        return due_tasks
 
     async def _async_send(self, task: Task) -> None:
         title = task.name
@@ -478,6 +516,20 @@ class ReminderEngine:
                 self.hass, notification_id(task.id)
             )
 
+    def _next_wake_time(
+        self, task: Task, options: Mapping[str, Any], tz: ZoneInfo, now: datetime
+    ) -> datetime | None:
+        """Return the next time a task needs engine attention."""
+        candidates: list[datetime] = []
+        next_at = next_notification_at(task, options, tz, now)
+        if next_at is not None:
+            candidates.append(next_at)
+        if task.enabled:
+            for boundary in (task.due_at, task.snoozed_until):
+                if boundary is not None and boundary > now:
+                    candidates.append(boundary)
+        return min(candidates) if candidates else None
+
     def _schedule_next(self, now: datetime) -> None:
         if self._unsub_timer is not None:
             self._unsub_timer()
@@ -487,7 +539,7 @@ class ReminderEngine:
         upcoming = [
             next_at
             for task in self.manager.tasks()
-            if (next_at := next_notification_at(task, options, tz, now))
+            if (next_at := self._next_wake_time(task, options, tz, now))
             is not None
         ]
         if not upcoming:

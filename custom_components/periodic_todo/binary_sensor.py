@@ -18,9 +18,10 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, SIGNAL_TASKS_CHANGED
-from .entity import PeriodicTodoTaskEntity, is_overdue, overdue_boundary
+from .entity import PeriodicTodoTaskEntity
 from .manager import PeriodicTodoManager
 from .models import datetime_to_iso
+from .status import is_overdue, overdue_boundary
 
 
 class PeriodicTodoOverdueSensor(PeriodicTodoTaskEntity, BinarySensorEntity):

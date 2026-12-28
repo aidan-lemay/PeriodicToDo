@@ -144,3 +144,14 @@ snooze:
           min: 1
           max: 525600
           mode: box
+
+skip:
+  fields:
+    task_id:
+      required: true
+      example: "clean_gutters"
+      selector:
+        text:
+
+list:
+  fields: {}

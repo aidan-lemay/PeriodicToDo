@@ -94,6 +94,15 @@ All actions run without an admin requirement and work from scripts, automations,
 | `periodic_todo.delete` | `task_id` | | Deletes the task and its entities. |
 | `periodic_todo.complete` | `task_id` | `completed_at` | Restarts the timer from the completion time. `completed_at` accepts a past ISO 8601 time. |
 | `periodic_todo.snooze` | `task_id` | `until`, `minutes` | Provide exactly one of `until` (future ISO 8601) or `minutes`. Suppresses reminders and re-arms the sequence at the expiry. |
+| `periodic_todo.skip` | `task_id` | | Advances to the next due time without recording a completion. Completion count and last completion stay unchanged. Resets snooze, reminder count, and last notified time. A future task advances one schedule period; an overdue task advances until the next due time is in the future. |
+| `periodic_todo.list` | | | Returns `tasks`, `options`, and `time_zone`. Requires response data. |
+
+Response data:
+
+1. `create`, `update`, `complete`, `snooze`, and `skip` return `{"task": <task view>}` when called with response data enabled.
+2. `delete` returns `{"task_id": <id>, "deleted": true}`.
+3. `list` requires response data and returns the same shape as the panel snapshot: `tasks`, `options`, and `time_zone`. Each task view includes the stored task fields plus `status`, `overdue`, `next_notification_at`, and `quiet_hours_effective`.
+4. Service actions accept response data in scripts with `response_variable`, in automations with response variables, and over the REST API.
 
 `task_id` and scope IDs use lowercase letters, digits, and underscores. Datetime fields accept ISO 8601 strings; naive values use the Home Assistant local timezone. A task can only reference scopes that exist in the options; add the scope first. Status values are `ok`, `due`, `snoozed`, and `disabled`.
 
@@ -111,6 +120,76 @@ data:
 action: periodic_todo.complete
 data:
   task_id: clean_gutters
+```
+
+## Scripting with responses and events
+
+List overdue tasks and act on the result:
+
+```yaml
+sequence:
+  - action: periodic_todo.list
+    response_variable: todo
+  - if:
+      - condition: template
+        value_template: >-
+          {{ todo.tasks | selectattr('status', 'eq', 'due') | list | length > 0 }}
+    then:
+      - action: notify.send_message
+        target:
+          entity_id: notify.phone
+        data:
+          message: >-
+            Overdue: {{ todo.tasks | selectattr('status', 'eq', 'due')
+            | map(attribute='name') | join(', ') }}
+```
+
+Create a task and capture its generated ID:
+
+```yaml
+sequence:
+  - action: periodic_todo.create
+    data:
+      name: Replace smoke detector batteries
+      schedule:
+        type: interval
+        every: 1
+        unit: years
+    response_variable: created
+  - action: notify.send_message
+    target:
+      entity_id: notify.phone
+    data:
+      message: "Tracking {{ created.task.id }}, due {{ created.task.due_at }}"
+```
+
+### Events
+
+The integration fires these events on the Home Assistant event bus for automations and scripts.
+
+| Event | Fires when | Extra payload fields |
+| --- | --- | --- |
+| `periodic_todo_due` | A task enters `due` status, for example when the due time passes, when a task is created or updated with a past due time, or when a snooze ends while overdue. A task that stays due without snoozing fires it once per cycle. Tasks that are already due when Home Assistant starts do not fire this event. | Task event fields. |
+| `periodic_todo_reminder_sent` | The reminder engine sends a reminder for a task. | Task event fields plus `notified_at`. `notification_count` reflects the reminder just sent. |
+| `periodic_todo_overdue` | A repeat reminder is sent while the task stays incomplete, meaning `notification_count` is 2 or higher in the current sequence. | Same payload as `periodic_todo_reminder_sent`. |
+| `periodic_todo_completed` | A task is completed through any entry point. | Task event fields plus `completed_at`. `due_at` and `last_completed_at` reflect the new cycle. |
+
+Task event fields: `task_id`, `name`, `schedule`, `enabled`, `due_at`, `last_completed_at`, `completion_count`, `scopes`, `reminder_interval_minutes`, `max_reminders`, `quiet_hours`, `snoozed_until`, `last_notified_at`, and `notification_count`.
+
+Example automation:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: periodic_todo_due
+    event_data:
+      task_id: clean_gutters
+actions:
+  - action: notify.send_message
+    target:
+      entity_id: notify.phone
+    data:
+      message: "{{ trigger.event.data.name }} is due."
 ```
 
 ## Entities
