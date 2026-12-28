@@ -1,14 +1,14 @@
 {
-  "domain": "periodic_todo",
-  "name": "Periodic ToDo",
   "after_dependencies": ["panel_custom"],
   "codeowners": ["@aidan-lemay"],
   "config_flow": true,
   "dependencies": ["http", "websocket_api"],
   "documentation": "https://github.com/aidan-lemay/PeriodicToDo",
+  "domain": "periodic_todo",
   "integration_type": "hub",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/aidan-lemay/PeriodicToDo/issues",
+  "name": "Periodic ToDo",
   "single_config_entry": true,
   "version": "0.1.0"
 }

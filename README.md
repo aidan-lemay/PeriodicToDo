@@ -2,20 +2,48 @@
 
 Periodic ToDo is a Home Assistant custom integration for reminders that restart on completion. A weekly, monthly, or six-month task becomes due again relative to the date it was completed, not the date it was originally due.
 
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=aidan-lemay&repository=PeriodicToDo&category=integration)
+
 ## Installation
 
-Install the integration manually or through HACS.
+Install Periodic ToDo from the Home Assistant Marketplace, from HACS on Home Assistant 2026.11 or older, or manually. Home Assistant 2026.10.0 or newer is required.
 
-1. Copy `custom_components/periodic_todo` into the Home Assistant `config/custom_components` directory, or add `https://github.com/aidan-lemay/PeriodicToDo` as a custom repository in HACS.
+### Home Assistant 2026.11 and newer (Marketplace)
+
+Install the integration through the built-in Marketplace on Home Assistant 2026.11 and newer.
+
+1. Open **Settings** > **Marketplace**.
+2. Select **Add from link**, or select the Marketplace badge at the top of this page.
+3. Enter `https://github.com/aidan-lemay/PeriodicToDo` or `aidan-lemay/PeriodicToDo`.
+4. Select **Add** with type **Integration** when asked.
+5. Open **Settings** > **Devices & services** > **Add integration** and select **Periodic ToDo**.
+6. Open **Periodic ToDo** in the sidebar to create and manage tasks, scopes, and defaults.
+
+### HACS on Home Assistant 2026.10 and older
+
+Install the integration as a custom repository with HACS on earlier Home Assistant releases.
+
+1. Open HACS.
+2. Open the three-dot menu and select **Custom repositories**.
+3. Enter `https://github.com/aidan-lemay/PeriodicToDo` with category **Integration**.
+4. Install **Periodic ToDo** and restart Home Assistant.
+5. Open **Settings** > **Devices & services** > **Add integration** and select **Periodic ToDo**.
+6. Open **Periodic ToDo** in the sidebar to create and manage tasks, scopes, and defaults.
+
+### Manual installation
+
+Copy the integration files into the Home Assistant configuration directory.
+
+1. Copy `custom_components/periodic_todo` into `<config>/custom_components/periodic_todo`.
 2. Restart Home Assistant.
-3. Open **Settings > Devices & services > Add integration** and select **Periodic ToDo**.
+3. Open **Settings** > **Devices & services** > **Add integration** and select **Periodic ToDo**.
 4. Open **Periodic ToDo** in the sidebar to create and manage tasks, scopes, and defaults.
 
 Home Assistant 2026.11 and newer ship HACS as the built-in Marketplace ([HACS and the Marketplace](https://www.hacs.xyz/docs/marketplace/)).
 
 ## Sidebar panel
 
-The integration adds a **Periodic ToDo** page to the sidebar for administrators at `/periodic_todo`. The page manages tasks, scopes, and reminder defaults without YAML or action calls.
+Use the sidebar panel to manage tasks, scopes, and reminder defaults without YAML. The integration adds a **Periodic ToDo** page at `/periodic_todo`; the page requires an administrator account.
 
 1. Open **Periodic ToDo** in the sidebar.
 2. Select **Add task** to set the name, schedule, first due time, scopes, reminder interval, max reminders, quiet hours, and enabled state.
@@ -139,6 +167,8 @@ data:
 ```
 
 ## Scripting with responses and events
+
+Use response data and bus events to build routines around task status. Actions return task views, `list` returns all tasks and options, and events fire on state transitions.
 
 List overdue tasks and act on the result:
 
@@ -273,6 +303,10 @@ content: >-
 ```
 
 Checking an item in the to-do list card calls `todo.update_item` with status `completed`, which completes the task and restarts its timer. The item stays in the list with the new due time because tasks repeat. The calendar and to-do entities update on task changes; the calendar also wakes at the next due time.
+
+## Support
+
+Report bugs and request features through [GitHub issues](https://github.com/aidan-lemay/PeriodicToDo/issues). Release history is in [CHANGELOG.md](CHANGELOG.md); maintainer release steps are in [RELEASING.md](RELEASING.md).
 
 ## Development
 

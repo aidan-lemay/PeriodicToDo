@@ -4,7 +4,6 @@ from homeassistant.const import Platform
 
 DOMAIN = "periodic_todo"
 NAME = "Periodic ToDo"
-VERSION = "0.1.0"
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
